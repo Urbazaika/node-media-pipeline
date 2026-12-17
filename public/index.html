@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Медиа-пайплайн: загрузка изображений</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 20px auto; padding: 0 20px; background: #f5f5f5; }
+    h1 { color: #2c3e50; }
+    .block { background: white; border: 1px solid #ddd; padding: 20px; margin-bottom: 20px; border-radius: 8px; }
+    label { display: block; margin: 10px 0 5px; font-weight: bold; }
+    input[type="text"], input[type="file"] { width: 100%; padding: 8px; box-sizing: border-box; }
+    input[type="range"] { width: 100%; }
+    button { background: #3498db; color: white; border: none; padding: 12px 24px; cursor: pointer; border-radius: 4px; font-size: 16px; margin-top: 10px; }
+    button:hover { background: #2980b9; }
+    .error { color: #c0392b; background: #fadbd8; padding: 10px; border-radius: 4px; margin: 10px 0; }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 15px; }
+    .card { background: white; border: 1px solid #ddd; padding: 10px; border-radius: 6px; }
+    .card img { width: 100%; height: 200px; object-fit: cover; border-radius: 4px; }
+    .card-info { font-size: 13px; margin-top: 8px; color: #555; }
+    .card-actions { margin-top: 8px; }
+    .btn-delete { background: #e74c3c; padding: 6px 12px; font-size: 13px; }
+    .btn-view { background: #27ae60; padding: 6px 12px; font-size: 13px; text-decoration: none; color: white; border-radius: 4px; }
+    .quality-value { font-weight: bold; color: #3498db; }
+  </style>
+</head>
+<body>
+  <h1>🖼️ Медиа-пайплайн: загрузка изображений</h1>
+
+  <div class="block">
+    <h2>Загрузить изображение</h2>
+    <div id="error-box" class="error" style="display:none;"></div>
+    <form id="upload-form">
+      <label>Файл (JPEG, PNG, WebP, до 5 МБ):</label>
+      <input type="file" name="image" accept="image/*" required>
+
+      <label>Текст водяного знака (необязательно):</label>
+      <input type="text" name="watermark" placeholder="Например: © MySite" maxlength="30">
+
+      <label>Качество WebP: <span id="quality-display" class="quality-value">80</span></label>
+      <input type="range" name="quality" min="30" max="95" value="80" id="quality-slider">
+
+      <button type="submit">⬆️ Загрузить</button>
+    </form>
+  </div>
+
+  <div class="block">
+    <h2>📁 Галерея загруженных изображений</h2>
+    <div id="gallery" class="gallery">Загрузка...</div>
+  </div>
+
+  <script>
+    const qualitySlider = document.getElementById('quality-slider');
+    const qualityDisplay = document.getElementById('quality-display');
+    qualitySlider.addEventListener('input', () => {
+      qualityDisplay.textContent = qualitySlider.value;
+    });
+
+    const uploadForm = document.getElementById('upload-form');
+    const errorBox = document.getElementById('error-box');
+
+    uploadForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorBox.style.display = 'none';
+
+      const formData = new FormData(uploadForm);
+
+      try {
+        const res = await fetch('/api/images', {
+          method: 'POST',
+          body: formData
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          errorBox.textContent = data.error || 'Ошибка загрузки';
+          errorBox.style.display = 'block';
+          return;
+        }
+
+        uploadForm.reset();
+        qualityDisplay.textContent = '80';
+        loadGallery();
+      } catch (err) {
+        errorBox.textContent = 'Сетевая ошибка';
+        errorBox.style.display = 'block';
+      }
+    });
+
+    async function loadGallery() {
+      const gallery = document.getElementById('gallery');
+      try {
+        const res = await fetch('/api/images');
+        const images = await res.json();
+
+        if (images.length === 0) {
+          gallery.innerHTML = '<p>Пока нет загруженных изображений</p>';
+          return;
+        }
+
+        gallery.innerHTML = images.map(img => `
+          <div class="card">
+            <img src="${img.thumbUrl}" alt="preview">
+            <div class="card-info">
+              <div><b>Формат:</b> ${img.originalFormat.toUpperCase()}</div>
+              <div><b>Размер:</b> ${img.originalSize} → ${img.finalSize} байт</div>
+              <div><b>Сжатие:</b> ${img.compressionPercent}%</div>
+              <div><b>Разрешение:</b> ${img.width}×${img.height}</div>
+            </div>
+            <div class="card-actions">
+              <a href="${img.fullUrl}" target="_blank" class="btn-view">👁 Полная версия</a>
+              <button class="btn-delete" onclick="deleteImage('${img.id}')">🗑 Удалить</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        gallery.innerHTML = '<p>Ошибка загрузки галереи</p>';
+      }
+    }
+
+    async function deleteImage(id) {
+      if (!confirm('Удалить изображение?')) return;
+      try {
+        const res = await fetch(`/api/images/${id}`, { method: 'DELETE' });
+        if (res.ok) {
+          loadGallery();
+        } else {
+          alert('Ошибка удаления');
+        }
+      } catch (err) {
+        alert('Сетевая ошибка');
+      }
+    }
+
+    loadGallery();
+  </script>
+</body>
+</html>
